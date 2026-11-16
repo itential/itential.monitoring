@@ -270,6 +270,25 @@ All Prometheus variables are handled by the `prometheus.prometheus.prometheus` r
 All exporter variables are handled by the exporter roles. Refer to the documentation links in the
 [Exporter Roles](#exporter-roles) section.
 
+### Process Exporter Additional Flags
+
+The `prometheus.prometheus.process_exporter` role does not expose every flag supported by the
+[process-exporter](https://github.com/ncabatoff/process-exporter) binary itself. `itential.monitoring`
+adds the following optional variables to set four of those flags; none are set by default.
+
+When any of them is set, the playbook writes a systemd drop-in,
+`/etc/systemd/system/process_exporter.service.d/custom.conf`, that overrides `ExecStart=` with the role's
+own flags plus the ones below. The role's unit file is left untouched, so re-running the role or
+updating the `prometheus.prometheus` collection never overwrites the extra flags. If none of the
+variables are set, the drop-in is removed.
+
+| Variable | Type | Description | Default Value |
+| :------- | :--- | :---------- | :------------ |
+| `process_exporter_recheck` | Boolean | Sets `--recheck`. Rechecks process names/cmdlines on each scrape instead of caching them, at a CPU cost. | unset |
+| `process_exporter_children` | Boolean | Sets `--children`. Counts resources of a process group's children once the children have exited. | unset |
+| `process_exporter_threads` | Boolean | Sets `--threads`. Reports thread-level metrics in addition to process-level metrics. | unset |
+| `process_exporter_gather_smaps` | Boolean | Sets `--gather-smaps`. Gathers additional memory stats from `/proc/<pid>/smaps`, at a CPU cost. | unset |
+
 ### Redis Exporter Requirements
 
 In order for the Redis exporter to function, the `redis_monitor_user_enabled` variable on the
