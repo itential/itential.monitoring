@@ -1,0 +1,18 @@
+{{ ansible_managed | comment }}
+
+{# Builds the full command line (the role's own flags plus ours) because a
+   drop-in has to clear ExecStart= and restate it entirely. #}
+{% set args = [] %}
+{% if process_exporter_names != [] %}{% set _ = args.append("'--config.path=" ~ process_exporter_config_dir ~ "/config.yml'") %}{% endif %}
+{% if process_exporter_tls_server_config | length > 0 or process_exporter_http_server_config | length > 0 or process_exporter_basic_auth_users | length > 0 %}{% set _ = args.append("'--web.config.file=" ~ process_exporter_config_dir ~ "/web_config.yml'") %}{% endif %}
+{% if process_exporter_recheck_time_limit != "0" and process_exporter_version is version('0.8.0', '>=') %}{% set _ = args.append("'--recheck-with-time-limit=" ~ process_exporter_recheck_time_limit ~ "'") %}{% endif %}
+{% set _ = args.append("'--web.listen-address=" ~ process_exporter_web_listen_address ~ "'") %}
+{% set _ = args.append("'--web.telemetry-path=" ~ process_exporter_web_telemetry_path ~ "'") %}
+{% if process_exporter_recheck is defined %}{% set _ = args.append("'--recheck=" ~ (process_exporter_recheck | string | lower) ~ "'") %}{% endif %}
+{% if process_exporter_children is defined %}{% set _ = args.append("'--children=" ~ (process_exporter_children | string | lower) ~ "'") %}{% endif %}
+{% if process_exporter_threads is defined %}{% set _ = args.append("'--threads=" ~ (process_exporter_threads | string | lower) ~ "'") %}{% endif %}
+{% if process_exporter_gather_smaps is defined %}{% set _ = args.append("'--gather-smaps=" ~ (process_exporter_gather_smaps | string | lower) ~ "'") %}{% endif %}
+[Service]
+ExecStart=
+ExecStart={{ process_exporter_binary_install_dir }}/process-exporter {{ '\\' }}
+    {{ args | join(' \\\n    ') }}

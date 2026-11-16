@@ -274,8 +274,13 @@ All exporter variables are handled by the exporter roles. Refer to the documenta
 
 The `prometheus.prometheus.process_exporter` role does not expose every flag supported by the
 [process-exporter](https://github.com/ncabatoff/process-exporter) binary itself. `itential.monitoring`
-adds the following optional variables to set four of those flags; none are set by default, and leaving
-all of them unset reproduces the role's own unmodified output exactly.
+adds the following optional variables to set four of those flags; none are set by default.
+
+When any of them is set, the playbook writes a systemd drop-in,
+`/etc/systemd/system/process_exporter.service.d/custom.conf`, that overrides `ExecStart=` with the role's
+own flags plus the ones below. The role's unit file is left untouched, so re-running the role or
+updating the `prometheus.prometheus` collection never overwrites the extra flags. If none of the
+variables are set, the drop-in is removed.
 
 | Variable | Type | Description | Default Value |
 | :------- | :--- | :---------- | :------------ |
