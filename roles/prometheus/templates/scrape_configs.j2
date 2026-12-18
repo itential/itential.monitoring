@@ -1,98 +1,97 @@
 {{ ansible_managed | comment }}
 
+{%- macro scrape_target(host, address, port) -%}
+{#- A wildcard bind address (0.0.0.0, ::) is not scrapeable; use the inventory host with the address's port. -#}
+{%-   if address is none -%}
+{{ host }}:{{ port }}
+{%-   elif (address | string).rsplit(':', 1)[0] in ['0.0.0.0', '[::]', '::', ''] -%}
+{{ host }}:{{ (address | string).rsplit(':', 1)[1] }}
+{%-   else -%}
+{{ address }}
+{%-   endif -%}
+{%- endmacro -%}
+
 {%- set iap_exporter_targets = [] %}
 {%- set process_exporter_targets = [] %}
-{%- set node_export_targets = [] %}
+{%- set node_exporter_targets = [] %}
 {%- set mongodb_exporter_targets = [] %}
 {%- set redis_exporter_targets = [] %}
+{%- set etcd_job_targets = {} %}
 
 {%- if 'platform' in groups -%}
 {%   for host in groups['platform'] %}
 {%     set iap_exporter_web_listen_address = host + ":" + prometheus_itential_platform_web_listen_port | string %}
 {{-    iap_exporter_targets.append( iap_exporter_web_listen_address ) -}}
-{%     if 'process_exporter_web_listen_address' in hostvars[host] %}
-{%       set process_exporter_web_listen_address = hostvars[host].process_exporter_web_listen_address %}
-{%     else %}
-{%       set process_exporter_web_listen_address = host + ":" + prometheus_process_exporter_web_listen_port | string %}
-{%     endif %}
+{%     set process_exporter_web_listen_address = scrape_target(host, hostvars[host].process_exporter_web_listen_address | default(none), prometheus_process_exporter_web_listen_port) | trim %}
 {{-      process_exporter_targets.append( process_exporter_web_listen_address ) -}}
-{%     if 'node_exporter_web_listen_address' in hostvars[host] %}
-{%       set node_exporter_web_listen_address = hostvars[host].node_exporter_web_listen_address %}
-{%     else %}
-{%       set node_exporter_web_listen_address = host + ":" + prometheus_node_exporter_web_listen_port | string %}
-{%     endif %}
-{{-    node_export_targets.append( node_exporter_web_listen_address ) -}}
+{%     set node_exporter_web_listen_address = scrape_target(host, hostvars[host].node_exporter_web_listen_address | default(none), prometheus_node_exporter_web_listen_port) | trim %}
+{{-    node_exporter_targets.append( node_exporter_web_listen_address ) -}}
 {%   endfor %}
 {% endif %}
 
 {%- if 'gateway' in groups -%}
 {%   for host in groups['gateway'] %}
-{%     if 'process_exporter_web_listen_address' in hostvars[host] %}
-{%       set process_exporter_web_listen_address = hostvars[host].process_exporter_web_listen_address %}
-{%     else %}
-{%       set process_exporter_web_listen_address = host + ":" + prometheus_process_exporter_web_listen_port | string %}
-{%     endif %}
+{%     set process_exporter_web_listen_address = scrape_target(host, hostvars[host].process_exporter_web_listen_address | default(none), prometheus_process_exporter_web_listen_port) | trim %}
 {{-    process_exporter_targets.append( process_exporter_web_listen_address ) -}}
-{%     if 'node_exporter_web_listen_address' in hostvars[host] %}
-{%       set node_exporter_web_listen_address = hostvars[host].node_exporter_web_listen_address %}
-{%     else %}
-{%       set node_exporter_web_listen_address = host + ":" + prometheus_node_exporter_web_listen_port | string %}
-{%     endif %}
-{{-    node_export_targets.append( node_exporter_web_listen_address ) -}}
+{%     set node_exporter_web_listen_address = scrape_target(host, hostvars[host].node_exporter_web_listen_address | default(none), prometheus_node_exporter_web_listen_port) | trim %}
+{{-    node_exporter_targets.append( node_exporter_web_listen_address ) -}}
 {%   endfor %}
 {% endif %}
 
 {%- if 'mongodb' in groups -%}
 {%   for host in groups['mongodb'] %}
-{%     if 'mongodb_exporter_web_listen_address' in hostvars[host] %}
-{%       set mongodb_exporter_web_listen_address = hostvars[host].mongodb_exporter_web_listen_address %}
-{%     else %}
-{%       set mongodb_exporter_web_listen_address = host + ":" + prometheus_mongodb_exporter_web_listen_port | string %}
-{%     endif %}
+{%     set mongodb_exporter_web_listen_address = scrape_target(host, hostvars[host].mongodb_exporter_web_listen_address | default(none), prometheus_mongodb_exporter_web_listen_port) | trim %}
 {{-    mongodb_exporter_targets.append( mongodb_exporter_web_listen_address ) -}}
-{%     if 'node_exporter_web_listen_address' in hostvars[host] %}
-{%       set node_exporter_web_listen_address = hostvars[host].node_exporter_web_listen_address %}
-{%     else %}
-{%       set node_exporter_web_listen_address = host + ":" + prometheus_node_exporter_web_listen_port | string %}
-{%     endif %}
-{{-    node_export_targets.append( node_exporter_web_listen_address ) -}}
+{%     set node_exporter_web_listen_address = scrape_target(host, hostvars[host].node_exporter_web_listen_address | default(none), prometheus_node_exporter_web_listen_port) | trim %}
+{{-    node_exporter_targets.append( node_exporter_web_listen_address ) -}}
 {%   endfor %}
 {% endif %}
 
 {%- for group_name in groups.keys() | select('match', '^redis_.*') -%}
 {%   for host in groups[group_name] %}
-{%     if 'redis_exporter_web_listen_address' in hostvars[host] %}
-{%       set redis_exporter_web_listen_address = hostvars[host].redis_exporter_web_listen_address %}
-{%     else %}
-{%       set redis_exporter_web_listen_address = host + ":" + prometheus_redis_exporter_web_listen_port | string %}
-{%     endif %}
+{%     set redis_exporter_web_listen_address = scrape_target(host, hostvars[host].redis_exporter_web_listen_address | default(none), prometheus_redis_exporter_web_listen_port) | trim %}
 {{-    redis_exporter_targets.append( redis_exporter_web_listen_address ) -}}
-{%     if 'node_exporter_web_listen_address' in hostvars[host] %}
-{%       set node_exporter_web_listen_address = hostvars[host].node_exporter_web_listen_address %}
-{%     else %}
-{%       set node_exporter_web_listen_address = host + ":" + prometheus_node_exporter_web_listen_port | string %}
-{%     endif %}
-{{-    node_export_targets.append( node_exporter_web_listen_address ) -}}
+{%     set node_exporter_web_listen_address = scrape_target(host, hostvars[host].node_exporter_web_listen_address | default(none), prometheus_node_exporter_web_listen_port) | trim %}
+{{-    node_exporter_targets.append( node_exporter_web_listen_address ) -}}
 {%   endfor %}
 {%- endfor %}
 
 {%- if 'vault' in groups -%}
 {%   for host in groups['vault'] %}
-{%     if 'node_exporter_web_listen_address' in hostvars[host] %}
-{%       set node_exporter_web_listen_address = hostvars[host].node_exporter_web_listen_address %}
-{%     else %}
-{%       set node_exporter_web_listen_address = host + ":" + prometheus_node_exporter_web_listen_port | string %}
+{%     set node_exporter_web_listen_address = scrape_target(host, hostvars[host].node_exporter_web_listen_address | default(none), prometheus_node_exporter_web_listen_port) | trim %}
+{{-    node_exporter_targets.append( node_exporter_web_listen_address ) -}}
+{%   endfor %}
+{% endif %}
+
+{%- set iag5_hosts = [] -%}
+{%- for group_name in ['iag5_servers', 'iag5_runners'] if group_name in groups -%}
+{%   for host in groups[group_name] %}
+{%     if host not in iag5_hosts %}
+{{-      iag5_hosts.append( host ) -}}
+{%       set process_exporter_web_listen_address = scrape_target(host, hostvars[host].process_exporter_web_listen_address | default(none), prometheus_process_exporter_web_listen_port) | trim %}
+{{-      process_exporter_targets.append( process_exporter_web_listen_address ) -}}
+{%       set node_exporter_web_listen_address = scrape_target(host, hostvars[host].node_exporter_web_listen_address | default(none), prometheus_node_exporter_web_listen_port) | trim %}
+{{-      node_exporter_targets.append( node_exporter_web_listen_address ) -}}
 {%     endif %}
-{{-    node_export_targets.append( node_exporter_web_listen_address ) -}}
+{%   endfor %}
+{%- endfor %}
+
+{%- if 'etcd' in groups -%}
+{%   for host in groups['etcd'] %}
+{%     set etcd_web_listen_address = scrape_target(host, hostvars[host].etcd_web_listen_address | default(none), prometheus_etcd_web_listen_port) | trim %}
+{%     set etcd_job_name = hostvars[host].prometheus_etcd_scrape_job_name | default('etcd') %}
+{{-    etcd_job_targets.setdefault( etcd_job_name, [] ).append( etcd_web_listen_address ) -}}
+{%     set node_exporter_web_listen_address = scrape_target(host, hostvars[host].node_exporter_web_listen_address | default(none), prometheus_node_exporter_web_listen_port) | trim %}
+{{-    node_exporter_targets.append( node_exporter_web_listen_address ) -}}
 {%   endfor %}
 {% endif %}
 
 scrape_configs:
-{% if node_export_targets | length > 0 %}
+{% if node_exporter_targets | length > 0 %}
   - job_name: node_exporter
     static_configs:
       - targets:
-{%    for target in node_export_targets %}
+{%    for target in node_exporter_targets | unique %}
         - {{ target }}
 {%    endfor %}
 
@@ -101,7 +100,7 @@ scrape_configs:
   - job_name: process_exporter
     static_configs:
       - targets:
-{%    for target in process_exporter_targets %}
+{%    for target in process_exporter_targets | unique %}
         - {{ target }}
 {%    endfor %}
 
@@ -109,6 +108,11 @@ scrape_configs:
 {% if iap_exporter_targets | length > 0 %}
   - job_name: iap_exporter
     metrics_path: "/prometheus_metrics"
+    scheme: {{ prometheus_itential_platform_scheme }}
+{%    if prometheus_itential_platform_tls_config | length > 0 %}
+    tls_config:
+{{ prometheus_itential_platform_tls_config | to_nice_yaml(indent=2) | trim | indent(6, true) }}
+{%    endif %}
     static_configs:
       - targets:
 {%    for target in iap_exporter_targets %}
@@ -120,7 +124,7 @@ scrape_configs:
   - job_name: redis_exporter
     static_configs:
       - targets:
-{%    for target in redis_exporter_targets %}
+{%    for target in redis_exporter_targets | unique %}
         - {{ target }}
 {%    endfor %}
 
@@ -134,3 +138,20 @@ scrape_configs:
 {%    endfor %}
 
 {% endif %}
+{% for etcd_job_name in etcd_job_targets.keys() | sort %}
+{%    set etcd_job_settings = prometheus_etcd_job_settings.get(etcd_job_name, {}) %}
+{%    set etcd_job_scheme = etcd_job_settings.get('scheme', prometheus_etcd_scheme) %}
+{%    set etcd_job_tls_config = etcd_job_settings.get('tls_config', prometheus_etcd_tls_config) %}
+  - job_name: {{ etcd_job_name }}
+    scheme: {{ etcd_job_scheme }}
+{%    if etcd_job_tls_config | length > 0 %}
+    tls_config:
+{{ etcd_job_tls_config | to_nice_yaml(indent=2) | trim | indent(6, true) }}
+{%    endif %}
+    static_configs:
+      - targets:
+{%    for target in etcd_job_targets[etcd_job_name] | unique %}
+        - {{ target }}
+{%    endfor %}
+
+{% endfor %}
