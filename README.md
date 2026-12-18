@@ -166,12 +166,20 @@ then configures the Prometheus scrape targets dynamically based on the Itential-
 the inventory. By default, the scrape targets will use the `inventory_hostname` of the host and the
 exporter default web listen port.  Optionally, the scrape targets can be specified using the
 `<exporter>_web_listen_address` in the inventory.
+If the address is a wildcard bind address (`0.0.0.0`, `[::]` or no host), such as the exporter role's
+default `0.0.0.0:9121`, the scrape target uses the `inventory_hostname` with the port from that address.
 
 ### Grafana Install Role
 
 The `itential.monitoring.grafana` role performs a base installation of
 [Grafana](https://grafana.com/). The Grafana installation will include some basic dashboards that
 can immediately provide monitoring value of your Itential installation.
+
+#### Additional Grafana Dashboards
+
+The `grafana-files/dashboards/` directory contains additional dashboard JSON exports that the
+`grafana` role does not install. To use one, import it manually in Grafana (Dashboards > New >
+Import > Upload JSON file) and select your Prometheus datasource when prompted.
 
 ## Prometheus Roles
 
@@ -195,10 +203,83 @@ Each exporter is a lightweight Go application that exposes the metrics on a stan
 
 | Exporter | Default Port | Description |
 | -------- | ------------ | ----------- |
-| [node exporter](https://github.com/prometheus/node_exporter) | 9100 | The node exporter is installed on all Itential-related hosts and will expose system and sysadmin type metrics. |
-| [process exporter](https://github.com/ncabatoff/process-exporter) | 9256 | The process exporter is installed on `platform` and `gateway` hosts and will expose individual processes from Itential Platform and IAG. |
+| [node exporter](https://github.com/prometheus/node_exporter) | 9100 | The node exporter is installed on all Itential-related hosts (`platform*`, `mongodb*`, `redis*`, `gateway`, `iag5_servers`, `iag5_runners` and `etcd`) and will expose system and sysadmin type metrics. |
+| [process exporter](https://github.com/ncabatoff/process-exporter) | 9256 | The process exporter is installed on `platform`, `gateway`, `iag5_servers`, `iag5_runners` and `etcd` hosts and will expose individual processes from Itential Platform, Itential Gateway and etcd. |
 | [mongodb exporter](https://github.com/percona/mongodb_exporter) | 9216 | The mongo exporter is installed on `mongodb` hosts and will expose information about the MongoDB installation and any replica sets. |
 | [redis exporter](https://github.com/oliver006/redis_exporter) | 9121 | The redis exporter is installed on `redis*` hosts (including `redis_master`, `redis_replica`, and `redis_sentinel`) and will expose information about the Redis installation and any replica sets. On `redis_sentinel` hosts, it connects to the local Sentinel instance instead and exposes Sentinel-specific metrics. |
+
+#### Itential Platform Metrics
+
+The Prometheus role adds an `iap_exporter` scrape job for every host in the `platform` group. By
+default it scrapes `http://<host>:3000/prometheus_metrics` (`prometheus_itential_platform_web_listen_port`
+and `prometheus_itential_platform_scheme`). If Itential Platform has HTTP disabled and serves only
+HTTPS (`webserver_http_enabled = false`), set the port and scheme on the Prometheus host and, to
+verify the Itential Platform certificate, a `tls_config` with the CA that signed it:
+
+```yaml
+prometheus_itential_platform_web_listen_port: 3443
+prometheus_itential_platform_scheme: https
+prometheus_itential_platform_tls_config:
+  ca_file: /etc/prometheus/ssl/platform-ca.crt
+```
+
+The CA file must exist on the Prometheus host; this collection does not copy it (see
+[TLS Files on the Prometheus Host](#tls-files-on-the-prometheus-host)). The certificate must
+include the scrape target name (the inventory hostname) in its subject alternative names.
+
+#### etcd Metrics
+
+etcd exposes Prometheus metrics natively, so no exporter is installed for it. The Prometheus role
+adds an `etcd` scrape job for every host in the `etcd` group, using port 2379
+(`prometheus_etcd_web_listen_port`) over HTTP. Override a single host with
+`etcd_web_listen_address` in the inventory.
+
+If etcd is configured with TLS, set `scheme` and, if client certificates are required, `tls_config`
+(rendered as the job's `tls_config`) for the job in `prometheus_etcd_job_settings`, for example:
+
+```yaml
+prometheus_etcd_job_settings:
+  etcd:
+    scheme: https
+    tls_config:
+      ca_file: /etc/prometheus/etcd/ca.crt
+      cert_file: /etc/prometheus/etcd/client.crt
+      key_file: /etc/prometheus/etcd/client.key
+```
+
+The certificate files must exist on the Prometheus host; this collection does not copy them (see
+[TLS Files on the Prometheus Host](#tls-files-on-the-prometheus-host)).
+
+To scrape different etcd clusters as separate jobs, such as the etcd embedded in Itential Gateway
+virtual clusters, set `prometheus_etcd_scrape_job_name` on the hosts (default `etcd`). Hosts are grouped by job
+name and the jobs are rendered in alphabetical order. Each job takes its `scheme` and `tls_config`
+from `prometheus_etcd_job_settings[<job name>]`, falling back to `prometheus_etcd_scheme` (`http`) and
+`prometheus_etcd_tls_config` (empty). For example, with `pe-gw-server03` and `pe-gw-server04` in the
+`etcd` group and `prometheus_etcd_scrape_job_name: etcd_iag_vcluster_1` set on both, the `etcd` job is scraped over
+HTTPS with the client certificate from above and `etcd_iag_vcluster_1` is scraped over HTTP.
+
+#### TLS Files on the Prometheus Host
+
+Files referenced by a scrape job's `tls_config` (`ca_file`, `cert_file`, `key_file`) are not copied by
+this collection. Place them on the Prometheus host yourself, owned by the Prometheus user, before you
+install or regenerate the scrape config. Use mode `0644` for certificates and `0640` for private keys:
+
+```bash
+sudo install -d -o prometheus -g prometheus -m 0755 /etc/prometheus/ssl
+sudo install -o prometheus -g prometheus -m 0644 <CA-FILE> /etc/prometheus/ssl/<CA-NAME>.crt
+sudo install -o prometheus -g prometheus -m 0640 <KEY-FILE> /etc/prometheus/ssl/<CLIENT-NAME>.key
+sudo systemctl reload prometheus
+```
+
+If a referenced file is missing or unreadable, Prometheus still starts but skips the affected job. The
+job does not appear under Status > Target health, and the journal shows an error such as
+`error creating new scrape pool ... unable to read CA cert`:
+
+```bash
+sudo journalctl -u prometheus --no-pager | grep "scrape pool"
+```
+
+Copy the files, then reload Prometheus (use `restart` if the unit does not support `reload`).
 
 #### Process Exporter Notes
 
@@ -513,6 +594,21 @@ all:
                 - python3.9
           {% endraw %}
 
+    iag5_servers:
+      hosts:
+        <IAG5-SERVER-1>:
+        <IAG5-SERVER-N>:
+
+    iag5_runners:
+      hosts:
+        <IAG5-RUNNER-1>:
+        <IAG5-RUNNER-N>:
+
+    etcd:
+      hosts:
+        <ETCD-HOST-1>:
+        <ETCD-HOST-N>:
+
     prometheus:
       hosts:
         <PROMETHEUS-HOST>:
@@ -649,10 +745,10 @@ To install Grafana only, run the `grafana` playbook:
 ansible-playbook itential.monitoring.grafana -i <inventory>
 ```
 
-To install the exports, run the `prometheus_exporters` playbook:
+To install the exporters, run the `prometheus_exporters` playbook:
 
 ```bash
-ansible-playbook itential.monitoring.prometheus_exports -i <inventory>
+ansible-playbook itential.monitoring.prometheus_exporters -i <inventory>
 ```
 
 You can also selectively execute portions of the role by using the following tags:

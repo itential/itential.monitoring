@@ -71,7 +71,7 @@
             - ansible_facts.services["firewalld.service"].status == "enabled"
 
 - name: Install node exporter
-  hosts: redis*, mongodb*, platform*, gateway
+  hosts: redis*, mongodb*, platform*, gateway, iag5_servers, iag5_runners, etcd
   become: true
   roles:
     - role: prometheus.prometheus.node_exporter
@@ -96,7 +96,7 @@
             - ansible_facts.services["firewalld.service"].status == "enabled"
 
 - name: Install process exporter
-  hosts: platform*, gateway
+  hosts: platform*, gateway, iag5_servers, iag5_runners
   become: true
   roles:
     - role: prometheus.prometheus.process_exporter
