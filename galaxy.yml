@@ -8,7 +8,7 @@ namespace: itential
 name: monitoring
 
 # The version of the collection. Must be compatible with semantic versioning
-version: 1.1.0
+version: 1.2.0
 
 # The path to the Markdown (.md) readme file. This path is relative to the root of the collection
 readme: README.md
@@ -24,7 +24,7 @@ authors:
 
 ### OPTIONAL but strongly recommended
 # A short summary description of the collection
-description: Itential collection that handles installing and configuring Prometheus and Grafana
+description: Itential collection that installs and configures monitoring and logging stacks (Prometheus/Grafana, ELK, Loki/Alloy) for Itential Platform and Itential Gateway
 
 # Either a single license or a list of licenses for content inside of a collection. Ansible Galaxy currently only
 # accepts L(SPDX,https://spdx.org/licenses/) licenses. This key is mutually exclusive with 'license_file'
@@ -77,6 +77,8 @@ build_ignore:
   - scripts
   # files
   - ansible.cfg
+  - CLAUDE.md
+  - roles/*/CLAUDE.md
   - '*.keep*'
   - '*.log'
 

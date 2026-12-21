@@ -6,3 +6,9 @@ prometheus_node_exporter_web_listen_port: 9100
 prometheus_redis_exporter_web_listen_port: 9121
 prometheus_mongodb_exporter_web_listen_port: 9216
 prometheus_itential_platform_web_listen_port: 3000
+prometheus_itential_platform_scheme: http
+prometheus_itential_platform_tls_config: {}
+prometheus_etcd_web_listen_port: 2379
+prometheus_etcd_scheme: http
+prometheus_etcd_tls_config: {}
+prometheus_etcd_job_settings: {}
