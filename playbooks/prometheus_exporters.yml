@@ -98,6 +98,12 @@
 - name: Install process exporter
   hosts: platform*, gateway
   become: true
+  vars:
+    process_exporter_extra_flags_set: >-
+      {{ process_exporter_recheck is defined or
+         process_exporter_children is defined or
+         process_exporter_threads is defined or
+         process_exporter_gather_smaps is defined }}
   roles:
     - role: prometheus.prometheus.process_exporter
       tags: process_exporter_install
@@ -119,3 +125,37 @@
             - ansible_facts.services["firewalld.service"] is defined
             - ansible_facts.services["firewalld.service"].state == "running"
             - ansible_facts.services["firewalld.service"].status == "enabled"
+
+        # prometheus.prometheus.process_exporter does not support the
+        # --recheck, --children, --threads, or --gather-smaps flags. Rather
+        # than editing the unit file the role owns, a systemd drop-in
+        # (process_exporter.service.d/custom.conf) overrides ExecStart with
+        # the same flags plus these. The role never touches the drop-in and
+        # the drop-in never touches the role's file, so neither undoes the
+        # other. The drop-in is removed again when none of the variables
+        # are set.
+        - name: Create process exporter systemd drop-in directory
+          when: process_exporter_extra_flags_set
+          ansible.builtin.file:
+            path: /etc/systemd/system/process_exporter.service.d
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Add process exporter flags not supported by the community role
+          when: process_exporter_extra_flags_set
+          notify: Restart process_exporter
+          ansible.builtin.template:
+            src: process_exporter_custom.conf.j2
+            dest: /etc/systemd/system/process_exporter.service.d/custom.conf
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Remove process exporter flag drop-in when no extra flags are set
+          when: not process_exporter_extra_flags_set
+          notify: Restart process_exporter
+          ansible.builtin.file:
+            path: /etc/systemd/system/process_exporter.service.d/custom.conf
+            state: absent
